@@ -10,7 +10,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "test:watch": "vitest"
+    "test:watch": "vitest",
+    "seed": "node --experimental-strip-types src/seed-cli.ts"
   },
   "dependencies": {
     "react": "19.3.1",
