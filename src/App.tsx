@@ -3,7 +3,8 @@ import { NoteEditor } from './components/NoteEditor';
 import { PatientChart } from './components/PatientChart';
 import { PatientList } from './components/PatientList';
 import { ScheduleView } from './components/ScheduleView';
-import type { ChartNote } from './components/types';
+import type { ChartNote, NoteEditorDraft } from './components/types';
+import { templateContent } from './components/noteEditorModel';
 import {
   syntheticAppointments,
   syntheticClinicians,
@@ -17,6 +18,19 @@ import {
 export function App() {
   const [selectedPatientId, setSelectedPatientId] = useState(syntheticPatients[0].id);
   const [notes, setNotes] = useState<ChartNote[]>(syntheticNotes);
+  const [drafts, setDrafts] = useState<Record<string, NoteEditorDraft>>(() => {
+    const initialDrafts: Record<string, NoteEditorDraft> = {};
+    const createdAt = new Date().toISOString();
+    for (const candidate of syntheticPatients) {
+      initialDrafts[candidate.id] = {
+        id: `draft-${candidate.id}`,
+        template: 'SOAP',
+        content: templateContent('SOAP'),
+        createdAt,
+      };
+    }
+    return initialDrafts;
+  });
   const patient =
     syntheticPatients.find((candidate) => candidate.id === selectedPatientId) ??
     syntheticPatients[0];
@@ -61,6 +75,13 @@ export function App() {
             patientId={patient.id}
             patientName={patient.name}
             author="Dr. Jordan Synthetic"
+            initialDraft={drafts[patient.id]}
+            onDraftChange={(draft) =>
+              setDrafts((currentDrafts) => ({
+                ...currentDrafts,
+                [patient.id]: draft,
+              }))
+            }
             onSaveUnsigned={storeNote}
             onSign={storeNote}
           />

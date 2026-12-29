@@ -1,10 +1,10 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import {
   saveUnsignedNote,
   signNote,
   templateContent,
 } from './noteEditorModel';
-import type { ChartNote } from './types';
+import type { ChartNote, NoteEditorDraft } from './types';
 
 interface NoteEditorProps {
   patientId: string;
@@ -13,6 +13,8 @@ interface NoteEditorProps {
   author: string;
   initialTemplate?: ChartNote['template'];
   initialContent?: string;
+  initialDraft?: NoteEditorDraft;
+  onDraftChange?: (draft: NoteEditorDraft) => void;
   onSaveUnsigned?: (note: ChartNote) => void;
   onSign?: (note: ChartNote) => void;
 }
@@ -24,20 +26,28 @@ export function NoteEditor({
   author,
   initialTemplate = 'SOAP',
   initialContent,
+  initialDraft,
+  onDraftChange,
   onSaveUnsigned,
   onSign,
 }: NoteEditorProps) {
   const editorId = useId();
-  const [createdAt] = useState(() => new Date().toISOString());
-  const [template, setTemplate] = useState<ChartNote['template']>(initialTemplate);
+  const draftSequence = useRef(0);
+  const [createdAt] = useState(
+    () => initialDraft?.createdAt ?? new Date().toISOString(),
+  );
+  const [noteId, setNoteId] = useState(initialDraft?.id ?? editorId);
+  const [template, setTemplate] = useState<ChartNote['template']>(
+    initialDraft?.template ?? initialTemplate,
+  );
   const [content, setContent] = useState(
-    () => initialContent ?? templateContent(initialTemplate),
+    () => initialDraft?.content ?? initialContent ?? templateContent(initialTemplate),
   );
   const [message, setMessage] = useState('Unsaved draft.');
 
   function noteDetails() {
     return {
-      id: editorId,
+      id: noteId,
       patientId,
       encounterId,
       template,
@@ -45,6 +55,10 @@ export function NoteEditor({
       author,
       createdAt,
     };
+  }
+
+  function draftDetails(overrides: Partial<NoteEditorDraft> = {}): NoteEditorDraft {
+    return { id: noteId, template, content, createdAt, ...overrides };
   }
 
   return (
@@ -62,7 +76,7 @@ export function NoteEditor({
           const nextTemplate: ChartNote['template'] =
             event.target.value === 'DAP' ? 'DAP' : 'SOAP';
           setTemplate(nextTemplate);
-          setContent(templateContent(nextTemplate));
+          onDraftChange?.(draftDetails({ template: nextTemplate }));
           setMessage('Template changed. Unsaved draft.');
         }}
       >
@@ -76,7 +90,9 @@ export function NoteEditor({
         rows={16}
         value={content}
         onChange={(event) => {
-          setContent(event.target.value);
+          const nextContent = event.target.value;
+          setContent(nextContent);
+          onDraftChange?.(draftDetails({ content: nextContent }));
           setMessage('Unsaved draft.');
         }}
       />
@@ -85,8 +101,10 @@ export function NoteEditor({
         <button
           type="button"
           onClick={() => {
-            onSaveUnsigned?.(saveUnsignedNote(noteDetails()));
-            setMessage('Saved as unsigned.');
+            if (onSaveUnsigned) {
+              onSaveUnsigned(saveUnsignedNote(noteDetails()));
+              setMessage('Saved as unsigned.');
+            }
           }}
         >
           Save unsigned
@@ -94,9 +112,15 @@ export function NoteEditor({
         <button
           type="button"
           onClick={() => {
-            const draft = saveUnsignedNote(noteDetails());
-            onSign?.(signNote(draft, new Date().toISOString()));
-            setMessage(`Signed by ${author}.`);
+            if (onSign) {
+              const draft = saveUnsignedNote(noteDetails());
+              onSign(signNote(draft, new Date().toISOString()));
+              draftSequence.current += 1;
+              const nextNoteId = `${editorId}-draft-${draftSequence.current}`;
+              setNoteId(nextNoteId);
+              onDraftChange?.(draftDetails({ id: nextNoteId }));
+              setMessage(`Signed by ${author}.`);
+            }
           }}
         >
           Sign note

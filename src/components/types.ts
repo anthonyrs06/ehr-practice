@@ -38,6 +38,13 @@ export interface ChartNote {
   signedAt?: string;
 }
 
+export interface NoteEditorDraft {
+  id: string;
+  template: ChartNote['template'];
+  content: string;
+  createdAt: string;
+}
+
 export interface Clinician {
   id: string;
   name: string;
