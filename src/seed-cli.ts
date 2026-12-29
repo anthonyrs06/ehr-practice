@@ -9,7 +9,10 @@ export async function runSeed(client: MedplumClient, now = new Date()): Promise<
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  runSeed(new MedplumClient()).catch((error: unknown) => {
+  (async () => {
+    const client = new MedplumClient();
+    await runSeed(client);
+  })().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : 'Synthetic seed failed');
     process.exitCode = 1;
   });

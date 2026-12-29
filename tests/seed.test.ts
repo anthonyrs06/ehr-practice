@@ -112,3 +112,75 @@ test('seed reruns reconcile by identifier and remap references to server ids', a
     }
   }
 });
+
+test('conditional upserts isolate the exact synthetic identifier from collisions and multiple matches', async () => {
+  const identifierSystem = 'https://example.org/fhir/synthetic/seed';
+  const nonSeedPatients: FhirResource[] = [
+    {
+      resourceType: 'Patient',
+      id: 'non-seed-1',
+      identifier: [{ system: 'https://example.org/fhir/other', value: 'SYNTH-PATIENT-01' }],
+    },
+    {
+      resourceType: 'Patient',
+      id: 'non-seed-2',
+      identifier: [{ system: 'https://example.org/fhir/another', value: 'SYNTH-PATIENT-01' }],
+    },
+  ];
+  const stored = [...nonSeedPatients];
+  let nextId = 0;
+  const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith('/oauth2/token')) {
+      return new Response(JSON.stringify({ access_token: 'test-access-token', expires_in: 3600 }), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+      });
+    }
+    const url = new URL(String(input));
+    const resourceType = url.pathname.split('/').filter(Boolean).pop() ?? '';
+    const identifier = url.searchParams.get('identifier');
+    if (!identifier) throw new Error('Expected an identifier-based upsert');
+    const body = JSON.parse(String(init?.body)) as FhirResource;
+    const separator = identifier.indexOf('|');
+    const matches = stored.filter((resource) => resource.resourceType === resourceType
+      && resource.identifier?.some((entry) => separator === -1
+        ? entry.value === identifier
+        : entry.system === identifier.slice(0, separator) && entry.value === identifier.slice(separator + 1)));
+    if (matches.length > 1) {
+      return new Response(JSON.stringify({ resourceType: 'OperationOutcome' }), {
+        status: 409,
+        headers: { 'content-type': 'application/fhir+json' },
+      });
+    }
+    const existing = matches[0];
+    const saved = { ...body, id: existing?.id ?? `server-${++nextId}` };
+    if (existing) stored.splice(stored.indexOf(existing), 1, saved);
+    else stored.push(saved);
+    return new Response(JSON.stringify(saved), {
+      status: 200,
+      headers: { 'content-type': 'application/fhir+json' },
+    });
+  });
+  const client = new MedplumClient({
+    baseUrl: 'http://medplum.test',
+    clientId: 'synthetic-client',
+    clientSecret: 'synthetic-secret',
+    fetch: fetchMock as typeof fetch,
+  });
+  const resources = buildSyntheticResources(now);
+
+  const first = await seedSyntheticData(client, now);
+  const second = await seedSyntheticData(client, now);
+
+  expect(second).toEqual(first);
+  expect(stored.filter((resource) => resource.id?.startsWith('non-seed-'))).toEqual(nonSeedPatients);
+  expect(stored.filter((resource) => resource.identifier?.some((entry) => entry.system === identifierSystem
+    && entry.value === 'SYNTH-PATIENT-01'))).toHaveLength(1);
+  const patientWrite = fetchMock.mock.calls.find(([input]) => new URL(String(input)).pathname.endsWith('/Patient'));
+  if (!patientWrite) throw new Error('Expected a Patient upsert');
+  const patientRequest = String(patientWrite[0]);
+  expect(patientRequest).toContain(`?identifier=${encodeURIComponent(`${identifierSystem}|SYNTH-PATIENT-01`)}`);
+  expect(patientRequest).not.toContain('|');
+  expect(new URL(patientRequest).searchParams.get('identifier')).toBe(`${identifierSystem}|SYNTH-PATIENT-01`);
+  expect(first).toHaveLength(resources.length);
+});

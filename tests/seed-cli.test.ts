@@ -1,4 +1,6 @@
 import { expect, test, vi } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
 import type { MedplumClient } from '../src/medplum';
 import { runSeed } from '../src/seed-cli';
 import { buildSyntheticResources } from '../src/seed';
@@ -14,4 +16,20 @@ test('seed command writes through the client and reports only the resource count
   } finally {
     log.mockRestore();
   }
+});
+
+test('seed CLI reports missing credentials through its async error handler', () => {
+  const env = { ...process.env };
+  delete env.MEDPLUM_CLIENT_ID;
+  delete env.MEDPLUM_CLIENT_SECRET;
+  const cliPath = fileURLToPath(new URL('../src/seed-cli.ts', import.meta.url));
+
+  const result = spawnSync(process.execPath, ['--experimental-strip-types', cliPath], {
+    env,
+    encoding: 'utf8',
+  });
+
+  expect(result.status).toBe(1);
+  expect(result.stdout).toBe('');
+  expect(result.stderr.trim()).toBe('MEDPLUM_CLIENT_ID and MEDPLUM_CLIENT_SECRET are required');
 });

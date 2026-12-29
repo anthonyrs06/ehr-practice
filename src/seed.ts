@@ -111,11 +111,11 @@ export function buildSyntheticResources(now: Date): FhirResource[] {
 }
 
 function seedQuery(resource: FhirResource): string {
-  const identifier = resource.identifier?.find((entry) => entry.value?.startsWith('SYNTH-'));
-  if (!identifier?.value) {
+  const identifier = resource.identifier?.find((entry) => entry.system === identifierSystem && entry.value?.startsWith('SYNTH-'));
+  if (!identifier?.system || !identifier.value) {
     throw new Error(`Missing synthetic identifier for ${resource.resourceType}`);
   }
-  return new URLSearchParams({ identifier: identifier.value }).toString();
+  return new URLSearchParams({ identifier: `${identifier.system}|${identifier.value}` }).toString();
 }
 
 function remapReferences(value: unknown, references: Map<string, string>): unknown {
