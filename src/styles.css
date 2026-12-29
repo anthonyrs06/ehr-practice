@@ -1,0 +1,240 @@
+:root {
+  font-family: Inter, ui-sans-serif, system-ui, sans-serif;
+  color: #17243a;
+  background: #f3f6fa;
+  font-synthesis: none;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+button,
+select,
+textarea {
+  font: inherit;
+}
+
+button,
+select {
+  cursor: pointer;
+}
+
+main {
+  width: min(1400px, 100%);
+  margin: 0 auto;
+  padding: 24px;
+}
+
+header,
+.patient-chart,
+.note-editor,
+.schedule-view,
+.patient-list {
+  padding: 20px;
+  border: 1px solid #d8e0eb;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+header {
+  margin-bottom: 20px;
+}
+
+h1,
+h2,
+h3,
+h4,
+p {
+  margin-top: 0;
+}
+
+h1 {
+  margin-bottom: 8px;
+}
+
+h2 {
+  margin-bottom: 12px;
+}
+
+.workspace {
+  display: grid;
+  grid-template-columns: 250px minmax(0, 1fr);
+  gap: 20px;
+  align-items: start;
+}
+
+.patient-list {
+  position: sticky;
+  top: 20px;
+}
+
+.patient-list ul,
+.appointment-list,
+.schedule-days {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.patient-list li + li {
+  margin-top: 8px;
+}
+
+.patient-list button {
+  display: grid;
+  width: 100%;
+  gap: 4px;
+  padding: 10px;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  color: inherit;
+  background: transparent;
+  text-align: left;
+}
+
+.patient-list button:hover,
+.patient-list button[aria-current='page'] {
+  border-color: #8aa8d8;
+  background: #edf4ff;
+}
+
+.patient-workspace {
+  display: grid;
+  gap: 20px;
+}
+
+.patient-chart section + section,
+.note-editor label,
+.note-editor textarea,
+.note-editor select {
+  margin-top: 16px;
+}
+
+.note-editor label {
+  display: block;
+  margin-bottom: 6px;
+  font-weight: 700;
+}
+
+.note-editor select,
+.note-editor textarea {
+  display: block;
+  width: 100%;
+  padding: 10px;
+  border: 1px solid #b8c4d4;
+  border-radius: 6px;
+  color: inherit;
+  background: #ffffff;
+}
+
+.note-editor textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+
+dl {
+  display: grid;
+  grid-template-columns: max-content 1fr;
+  gap: 8px 16px;
+}
+
+dt {
+  font-weight: 700;
+}
+
+dd {
+  margin: 0;
+}
+
+.editor-actions {
+  display: flex;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.editor-actions button {
+  padding: 9px 14px;
+  border: 1px solid #315f9f;
+  border-radius: 6px;
+  color: #ffffff;
+  background: #315f9f;
+}
+
+.editor-actions button:last-child {
+  border-color: #176b4d;
+  background: #176b4d;
+}
+
+.schedule-view {
+  margin-top: 20px;
+}
+
+.schedule-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.schedule-day {
+  min-height: 150px;
+  padding: 10px;
+  border: 1px solid #e0e6ee;
+  border-radius: 8px;
+  background: #f8fafc;
+}
+
+.schedule-day h3 {
+  font-size: 0.9rem;
+}
+
+.appointment-list {
+  display: grid;
+  gap: 8px;
+}
+
+.appointment-list li {
+  display: grid;
+  gap: 3px;
+  padding: 8px;
+  border-left: 3px solid #5b7fb7;
+  background: #ffffff;
+  font-size: 0.8rem;
+}
+
+@media (max-width: 1000px) {
+  .workspace {
+    grid-template-columns: 1fr;
+  }
+
+  .patient-list {
+    position: static;
+  }
+
+  .schedule-days {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 560px) {
+  main {
+    padding: 12px;
+  }
+
+  .schedule-days {
+    grid-template-columns: 1fr;
+  }
+
+  dl {
+    grid-template-columns: 1fr;
+    gap: 2px;
+  }
+
+  dd {
+    margin-bottom: 10px;
+  }
+}
