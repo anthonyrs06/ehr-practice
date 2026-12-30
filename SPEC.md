@@ -77,7 +77,7 @@ All container images must have ARM64 builds.
 
 ## 6. How to work (for Hermes)
 - Plan each milestone into small tasks first, and post the plan for review before building.
-- One task per branch and per pull request. Use subagents with worktree isolation, at most 2 at a time.
+- One task per branch and per pull request. Use subagents with worktree isolation, at most 10 at a time.
 - Write tests first where practical. A task is done only when tests, lint, and a browser check of the affected screens pass.
 - Run `hermes-security` before requesting a merge.
 - Keep `AGENTS.md` up to date when commands, ports, or structure change.
