@@ -28,6 +28,8 @@ export interface Medication {
 
 export interface ChartNote {
   id: string;
+  /** True only for a client-generated draft; server ids are not inferred from their spelling. */
+  isLocal?: boolean;
   patientId: string;
   encounterId?: string;
   template: 'SOAP' | 'DAP';
@@ -40,6 +42,7 @@ export interface ChartNote {
 
 export interface NoteEditorDraft {
   id: string;
+  isLocal?: boolean;
   template: ChartNote['template'];
   content: string;
   createdAt: string;

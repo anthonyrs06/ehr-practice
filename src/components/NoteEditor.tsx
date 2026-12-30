@@ -5,6 +5,9 @@ import {
   templateContent,
 } from './noteEditorModel';
 import type { ChartNote, NoteEditorDraft } from './types';
+import type { NoteEditorDetails } from './noteEditorModel';
+
+type NoteCallback = (note: ChartNote) => ChartNote | void | Promise<ChartNote | void>;
 
 interface NoteEditorProps {
   patientId: string;
@@ -15,8 +18,8 @@ interface NoteEditorProps {
   initialContent?: string;
   initialDraft?: NoteEditorDraft;
   onDraftChange?: (draft: NoteEditorDraft) => void;
-  onSaveUnsigned?: (note: ChartNote) => void;
-  onSign?: (note: ChartNote) => void;
+  onSaveUnsigned?: NoteCallback;
+  onSign?: NoteCallback;
 }
 
 export function NoteEditor({
@@ -36,7 +39,10 @@ export function NoteEditor({
   const [createdAt] = useState(
     () => initialDraft?.createdAt ?? new Date().toISOString(),
   );
-  const [noteId, setNoteId] = useState(initialDraft?.id ?? editorId);
+  const [noteId, setNoteId] = useState(initialDraft?.id ?? `draft-${editorId}`);
+  const [noteIsLocal, setNoteIsLocal] = useState(
+    () => initialDraft ? initialDraft.isLocal === true : true,
+  );
   const [template, setTemplate] = useState<ChartNote['template']>(
     initialDraft?.template ?? initialTemplate,
   );
@@ -44,10 +50,13 @@ export function NoteEditor({
     () => initialDraft?.content ?? initialContent ?? templateContent(initialTemplate),
   );
   const [message, setMessage] = useState('Unsaved draft.');
+  const [error, setError] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<'save' | 'sign' | null>(null);
 
-  function noteDetails() {
+  function noteDetails(): NoteEditorDetails {
     return {
       id: noteId,
+      isLocal: noteIsLocal,
       patientId,
       encounterId,
       template,
@@ -58,7 +67,52 @@ export function NoteEditor({
   }
 
   function draftDetails(overrides: Partial<NoteEditorDraft> = {}): NoteEditorDraft {
-    return { id: noteId, template, content, createdAt, ...overrides };
+    return { id: noteId, isLocal: noteIsLocal, template, content, createdAt, ...overrides };
+  }
+
+  async function handleSaveUnsigned() {
+    if (!onSaveUnsigned || pendingAction) return;
+    setPendingAction('save');
+    setError(null);
+    setMessage('Saving unsigned note…');
+    try {
+      const saved = await onSaveUnsigned(saveUnsignedNote(noteDetails()));
+      if (saved) {
+        setNoteId(saved.id);
+        setNoteIsLocal(false);
+        onDraftChange?.(draftDetails({ id: saved.id, isLocal: false }));
+      }
+      setMessage('Saved as unsigned.');
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : 'The FHIR request failed.';
+      setError(`Unable to save note: ${detail}`);
+      setMessage('Note was not saved.');
+    } finally {
+      setPendingAction(null);
+    }
+  }
+
+  async function handleSign() {
+    if (!onSign || pendingAction) return;
+    setPendingAction('sign');
+    setError(null);
+    setMessage('Signing note…');
+    try {
+      const draft = saveUnsignedNote(noteDetails());
+      await onSign(signNote(draft, new Date().toISOString()));
+      draftSequence.current += 1;
+      const nextNoteId = `draft-${editorId}-${draftSequence.current}`;
+      setNoteId(nextNoteId);
+      setNoteIsLocal(true);
+      onDraftChange?.(draftDetails({ id: nextNoteId, isLocal: true }));
+      setMessage(`Signed by ${author}.`);
+    } catch (cause) {
+      const detail = cause instanceof Error ? cause.message : 'The FHIR request failed.';
+      setError(`Unable to sign note: ${detail}`);
+      setMessage('Note was not signed.');
+    } finally {
+      setPendingAction(null);
+    }
   }
 
   return (
@@ -72,11 +126,14 @@ export function NoteEditor({
       <select
         id={`${editorId}-template`}
         value={template}
+        disabled={pendingAction !== null}
         onChange={(event) => {
+          if (pendingAction) return;
           const nextTemplate: ChartNote['template'] =
             event.target.value === 'DAP' ? 'DAP' : 'SOAP';
           setTemplate(nextTemplate);
           onDraftChange?.(draftDetails({ template: nextTemplate }));
+          setError(null);
           setMessage('Template changed. Unsaved draft.');
         }}
       >
@@ -89,44 +146,34 @@ export function NoteEditor({
         id={`${editorId}-content`}
         rows={16}
         value={content}
+        disabled={pendingAction !== null}
         onChange={(event) => {
+          if (pendingAction) return;
           const nextContent = event.target.value;
           setContent(nextContent);
           onDraftChange?.(draftDetails({ content: nextContent }));
+          setError(null);
           setMessage('Unsaved draft.');
         }}
       />
 
-      <div className="editor-actions">
+      <div className="editor-actions" aria-busy={pendingAction !== null}>
         <button
           type="button"
-          onClick={() => {
-            if (onSaveUnsigned) {
-              onSaveUnsigned(saveUnsignedNote(noteDetails()));
-              setMessage('Saved as unsigned.');
-            }
-          }}
+          disabled={pendingAction !== null}
+          onClick={() => void handleSaveUnsigned()}
         >
           Save unsigned
         </button>
         <button
           type="button"
-          onClick={() => {
-            if (onSign) {
-              const draft = saveUnsignedNote(noteDetails());
-              onSign(signNote(draft, new Date().toISOString()));
-              draftSequence.current += 1;
-              const nextNoteId = `${editorId}-draft-${draftSequence.current}`;
-              setNoteId(nextNoteId);
-              onDraftChange?.(draftDetails({ id: nextNoteId }));
-              setMessage(`Signed by ${author}.`);
-            }
-          }}
+          disabled={pendingAction !== null}
+          onClick={() => void handleSign()}
         >
           Sign note
         </button>
       </div>
-      <p role="status">{message}</p>
+      {error ? <p role="alert">{error}</p> : <p role="status">{message}</p>}
     </section>
   );
 }

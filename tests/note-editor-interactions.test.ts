@@ -5,6 +5,15 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, expect, test } from 'vitest';
 import { App } from '../src/App';
 import { NoteEditor } from '../src/components/NoteEditor';
+import type { ChartApi, PatientChartData, WorkspaceData } from '../src/fhir/types';
+import {
+  syntheticAppointments,
+  syntheticClinicians,
+  syntheticMedications,
+  syntheticNotes,
+  syntheticPatients,
+  syntheticProblems,
+} from '../src/data/synthetic';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -22,8 +31,34 @@ afterEach(async () => {
   container.remove();
 });
 
+function mockChartApi(): ChartApi {
+  const workspace: WorkspaceData = {
+    patients: syntheticPatients,
+    problems: syntheticProblems,
+    medications: syntheticMedications,
+    notes: syntheticNotes,
+    appointments: syntheticAppointments,
+    clinicians: syntheticClinicians,
+  };
+  return {
+    loadWorkspace: async () => workspace,
+    loadPatientChart: async (patientId): Promise<PatientChartData> => ({
+      patient: syntheticPatients.find((patient) => patient.id === patientId)!,
+      problems: syntheticProblems.filter((problem) => problem.patientId === patientId),
+      medications: syntheticMedications.filter((medication) => medication.patientId === patientId),
+      notes: syntheticNotes.filter((note) => note.patientId === patientId),
+      appointments: syntheticAppointments.filter((appointment) => appointment.patientId === patientId),
+    }),
+    saveNote: async (note) => ({ ...note, id: `server-${note.id}` }),
+    signNote: async (note) => ({ ...note, id: `server-${note.id}` }),
+  };
+}
+
 async function renderApp() {
-  await act(async () => root.render(createElement(App)));
+  await act(async () => {
+    root.render(createElement(App, { api: mockChartApi() }));
+    await Promise.resolve();
+  });
 }
 
 async function renderNoteEditor(initialContent: string) {
