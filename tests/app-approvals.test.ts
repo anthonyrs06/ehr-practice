@@ -83,6 +83,11 @@ test('a loopback draft is added to approvals as an unsigned local item', async (
   await act(async () => {
     root.render(createElement(App));
   });
+  const blakeButton = Array.from(container.querySelectorAll('button')).find(
+    (candidate) => candidate.textContent?.includes('Blake Sample'),
+  );
+  if (!blakeButton) throw new Error('Missing synthetic patient: Blake Sample');
+  await clickButton(blakeButton as HTMLButtonElement);
   await clickButton(buttonWithText('Note drafter'));
 
   const form = container.querySelector('.note-drafter form');
@@ -94,6 +99,7 @@ test('a loopback draft is added to approvals as an unsigned local item', async (
   expect(fetchMock).toHaveBeenCalledOnce();
   expect(container.textContent).toContain('Local demonstration only');
   expect(container.textContent).toContain('AI-drafted follow-up note');
+  expect(approvalCard('AI-drafted follow-up note').textContent).toContain('Blake Sample');
   expect(container.textContent).toContain('S: Draft created by the app integration test');
   expect(container.textContent).toContain('3 pending approval(s)');
 });

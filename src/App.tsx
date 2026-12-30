@@ -52,6 +52,7 @@ export function App() {
       `approval-local-draft-${draftSequence.current}`,
       content,
       new Date().toISOString(),
+      patient.name,
     );
     setApprovalItems((currentItems) => [item, ...currentItems]);
     setActiveView('approvals');
@@ -159,7 +160,7 @@ export function App() {
           />
         </>
       ) : activeView === 'drafter' ? (
-        <NoteDrafter onDraft={routeDraft} />
+        <NoteDrafter key={patient.id} onDraft={routeDraft} />
       ) : (
         <ApprovalsScreen
           items={approvalItems}

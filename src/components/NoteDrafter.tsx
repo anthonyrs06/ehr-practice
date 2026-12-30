@@ -1,4 +1,4 @@
-import { useId, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   draftNoteWithOllama,
   OLLAMA_ORIGIN,
@@ -11,7 +11,6 @@ export type NoteDraftFunction = (
 ) => Promise<string>;
 
 interface NoteDrafterProps {
-  initialTranscript?: string;
   draftNote?: NoteDraftFunction;
   onDraft: (content: string) => void;
 }
@@ -20,39 +19,58 @@ const syntheticTranscript = `Clinician: Synthetic patient reports improved sleep
 Patient: Synthetic patient confirms the care plan is clear.`;
 
 export function NoteDrafter({
-  initialTranscript = syntheticTranscript,
   draftNote = draftNoteWithOllama,
   onDraft,
 }: NoteDrafterProps) {
   const editorId = useId();
+  const activeRequest = useRef<AbortController | null>(null);
+  const requestSequence = useRef(0);
   const [model, setModel] = useState('mistral-5-nano:latest');
   const [timeoutMs, setTimeoutMs] = useState('30000');
-  const [transcript, setTranscript] = useState(initialTranscript);
   const [draft, setDraft] = useState('');
   const [isDrafting, setIsDrafting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState('Draft locally; no cloud model API is used.');
 
+  useEffect(() => {
+    return () => {
+      requestSequence.current += 1;
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
+  }, []);
+
   async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (isDrafting) return;
+    if (activeRequest.current) return;
+
+    const controller = new AbortController();
+    const requestId = ++requestSequence.current;
+    activeRequest.current = controller;
     setIsDrafting(true);
     setError(null);
     setDraft('');
     setMessage('Drafting with local Ollama…');
+
     try {
-      const content = await draftNote(transcript, {
+      const content = await draftNote(syntheticTranscript, {
         model,
         timeoutMs: Number(timeoutMs),
+        signal: controller.signal,
       });
+      if (requestId !== requestSequence.current || controller.signal.aborted) return;
       setDraft(content);
-      onDraft(content);
       setMessage('Draft created locally and routed to Approvals as unsigned.');
+      onDraft(content);
     } catch (cause) {
+      if (requestId !== requestSequence.current || controller.signal.aborted) return;
       setError(cause instanceof Error ? cause.message : 'Local draft failed.');
       setMessage('Draft failed. Nothing was routed to Approvals.');
     } finally {
-      setIsDrafting(false);
+      if (requestId === requestSequence.current) {
+        activeRequest.current = null;
+        setIsDrafting(false);
+      }
     }
   }
 
@@ -85,8 +103,9 @@ export function NoteDrafter({
         <textarea
           id={`${editorId}-transcript`}
           rows={8}
-          value={transcript}
-          onChange={(event) => setTranscript(event.target.value)}
+          value={syntheticTranscript}
+          readOnly
+          aria-readonly="true"
         />
 
         <button type="submit" disabled={isDrafting}>

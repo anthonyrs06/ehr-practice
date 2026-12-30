@@ -25,12 +25,13 @@ export function createDraftApproval(
   id: string,
   content: string,
   createdAt: string,
+  patientName: string,
 ): ApprovalItem {
   return {
     id,
     kind: 'note',
     title: 'AI-drafted follow-up note',
-    patientName: 'Avery Example',
+    patientName,
     clinicianName: 'Dr. Jordan Synthetic',
     content,
     status: 'pending',

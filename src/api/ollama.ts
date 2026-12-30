@@ -3,6 +3,7 @@ export const OLLAMA_ORIGIN = 'http://127.0.0.1:11434';
 export interface OllamaDraftConfig {
   model?: string;
   timeoutMs?: number;
+  signal?: AbortSignal;
 }
 
 export interface OllamaDraftDependencies {
