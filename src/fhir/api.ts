@@ -18,14 +18,31 @@ function encodeBase64(value: string): string {
   return globalThis.btoa(binary);
 }
 
-function isLocalNoteId(id: string): boolean {
-  // Client draft ids are never valid FHIR update targets; server ids use FHIR's id alphabet.
-  return !id || id.startsWith('draft-') || !/^[A-Za-z0-9.-]{1,64}$/.test(id);
+function isValidResourceId(id: string): boolean {
+  return /^[A-Za-z0-9.-]{1,64}$/.test(id);
+}
+
+function resourceIdFromLocation(location: string): string | undefined {
+  const path = location.split(/[?#]/, 1)[0];
+  const match = path.match(/(?:^|\/)DocumentReference\/([A-Za-z0-9.-]{1,64})(?:\/_history\/[^/]+)?\/?$/);
+  if (match) return match[1];
+  return /^[A-Za-z0-9.-]{1,64}$/.test(path) ? path : undefined;
+}
+
+function resolveNextLink(next: string, current: string): string {
+  const currentIsAbsolute = /^https?:\/\//.test(current);
+  const base = currentIsAbsolute
+    ? current
+    : `https://fhir.local${current.startsWith('/') ? current : `/${current}`}`;
+  const resolved = new URL(next, base);
+  return !currentIsAbsolute && resolved.origin === 'https://fhir.local'
+    ? `${resolved.pathname}${resolved.search}`
+    : resolved.toString();
 }
 
 function noteResource(note: ChartNote, forceSigned = false): FhirResource {
   const signed = forceSigned || note.status === 'signed';
-  const id = note.id && !isLocalNoteId(note.id) ? note.id : undefined;
+  const id = note.id && !note.isLocal && isValidResourceId(note.id) ? note.id : undefined;
   return {
     resourceType: 'DocumentReference',
     ...(id ? { id } : {}),
@@ -62,19 +79,18 @@ export class FhirChartApi {
   }
 
   async loadWorkspace(): Promise<WorkspaceData> {
-    const [patients, conditions, medications, notes, appointments, practitioners] = await Promise.all([
+    const [patients, appointments, practitioners] = await Promise.all([
       this.search('Patient'),
-      this.search('Condition'),
-      this.search('MedicationRequest'),
-      this.search('DocumentReference'),
       this.search('Appointment'),
       this.search('Practitioner'),
     ]);
     return {
       patients: patients.map(mapPatient),
-      problems: conditions.map(mapCondition),
-      medications: medications.map(mapMedicationRequest),
-      notes: notes.map(mapDocumentReference),
+      // Clinical resources are loaded by loadPatientChart with a patient filter.
+      // Workspace-wide clinical searches can be rejected by FHIR servers.
+      problems: [],
+      medications: [],
+      notes: [],
       appointments: appointments.map(mapAppointment),
       clinicians: practitioners.map(mapPractitioner),
     };
@@ -111,7 +127,7 @@ export class FhirChartApi {
   private async writeNote(note: ChartNote, forceSigned = false): Promise<ChartNote> {
     const resource = noteResource(note, forceSigned);
     const id = resource.id;
-    const saved = await this.request<FhirResource>(
+    const { response, body } = await this.requestResource(
       id
         ? `/fhir/R4/DocumentReference/${encodeURIComponent(id)}`
         : '/fhir/R4/DocumentReference',
@@ -121,24 +137,57 @@ export class FhirChartApi {
         body: JSON.stringify(resource),
       },
     );
+    const saved: Partial<FhirResource> = body && typeof body === 'object' && !Array.isArray(body)
+      ? body as FhirResource
+      : {};
+    const location = response.headers.get('Location');
+    const savedId = typeof saved.id === 'string' && saved.id
+      ? saved.id
+      : location ? resourceIdFromLocation(location) : id;
+    if (!savedId) {
+      throw new Error('FHIR create did not return a resource id or Location header');
+    }
     return mapDocumentReference({
       ...resource,
       ...saved,
-      id: saved.id ?? id ?? note.id,
+      id: savedId,
     });
   }
 
   private async search(resourceType: string, params: Record<string, string> = {}): Promise<FhirResource[]> {
     const query = new URLSearchParams(params).toString();
-    const path = `/fhir/R4/${encodeURIComponent(resourceType)}${query ? `?${query}` : ''}`;
-    const bundle = await this.request<FhirBundle>(path);
-    if (bundle.resourceType !== 'Bundle') {
-      throw new Error(`FHIR ${resourceType} search did not return a Bundle`);
+    let path: string | undefined = `/fhir/R4/${encodeURIComponent(resourceType)}${query ? `?${query}` : ''}`;
+    const visited = new Set<string>();
+    const resources: FhirResource[] = [];
+
+    while (path) {
+      if (visited.has(path)) {
+        throw new Error(`FHIR ${resourceType} pagination loop detected`);
+      }
+      visited.add(path);
+      const bundle: FhirBundle = await this.request<FhirBundle>(path);
+      if (bundle.resourceType !== 'Bundle') {
+        throw new Error(`FHIR ${resourceType} search did not return a Bundle`);
+      }
+      resources.push(...(bundle.entry ?? []).flatMap((entry) => entry.resource ? [entry.resource] : []));
+      const next: string | undefined = bundle.link?.find((link) => link.relation === 'next')?.url;
+      path = next ? resolveNextLink(next, path) : undefined;
     }
-    return (bundle.entry ?? []).flatMap((entry) => entry.resource ? [entry.resource] : []);
+    return resources;
   }
 
   private async request<T>(path: string, init: RequestInit = {}): Promise<T> {
+    const { body } = await this.requestResource(path, init);
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      throw new Error('FHIR response did not contain a resource');
+    }
+    return body as T;
+  }
+
+  private async requestResource(
+    path: string,
+    init: RequestInit = {},
+  ): Promise<{ response: Response; body?: unknown }> {
     if (!this.fetchImpl) {
       throw new Error('Fetch is unavailable; the local FHIR gateway cannot be reached');
     }
@@ -150,6 +199,12 @@ export class FhirChartApi {
     if (!response.ok) {
       throw new Error(`FHIR request failed with status ${response.status}`);
     }
-    return await response.json() as T;
+    const text = await response.text();
+    if (!text.trim()) return { response };
+    try {
+      return { response, body: JSON.parse(text) as unknown };
+    } catch {
+      throw new Error('FHIR response was not valid JSON');
+    }
   }
 }

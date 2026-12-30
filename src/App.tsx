@@ -19,6 +19,7 @@ function messageFor(error: unknown): string {
 function makeDraft(patientId: string): NoteEditorDraft {
   return {
     id: `draft-${patientId}`,
+    isLocal: true,
     template: 'SOAP',
     content: templateContent('SOAP'),
     createdAt: new Date().toISOString(),
@@ -51,7 +52,6 @@ export function App(props: AppProps) {
       if (cancelled) return;
       setWorkspace(data);
       const firstPatientId = data.patients[0]?.id ?? '';
-      setChart(null);
       setChartLoading(Boolean(firstPatientId));
       setChartError(null);
       setSelectedPatientId((current) => current || firstPatientId);

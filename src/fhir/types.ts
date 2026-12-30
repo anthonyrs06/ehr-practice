@@ -10,6 +10,7 @@ export interface FhirBundle {
   resourceType: 'Bundle';
   type?: string;
   total?: number;
+  link?: Array<{ relation?: string; url?: string }>;
   entry?: Array<{ resource?: FhirResource }>;
 }
 

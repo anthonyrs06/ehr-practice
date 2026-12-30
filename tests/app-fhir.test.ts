@@ -192,3 +192,32 @@ test('keeps the current chart when the selected patient is clicked again', async
   expect(api.loadPatientChart).toHaveBeenCalledTimes(1);
   expect(container.textContent).toContain('Synthetic anxiety');
 });
+
+test('keeps the current chart when workspace reloads with an unchanged selected patient', async () => {
+  let resolveReloadedChart!: (data: PatientChartData) => void;
+  const api = mockApi();
+  api.loadPatientChart = vi.fn()
+    .mockResolvedValueOnce(chart)
+    .mockImplementationOnce(() => new Promise<PatientChartData>((resolve) => {
+      resolveReloadedChart = resolve;
+    }));
+  await renderApp(api);
+  expect(container.textContent).toContain('Synthetic anxiety');
+
+  const reloadedApi = {
+    ...api,
+    loadWorkspace: vi.fn().mockResolvedValue(workspace),
+  };
+  await act(async () => {
+    root.render(createElement(App, { api: reloadedApi }));
+    await Promise.resolve();
+    await Promise.resolve();
+  });
+
+  expect(container.textContent).toContain('Synthetic anxiety');
+
+  await act(async () => {
+    resolveReloadedChart(chart);
+    await Promise.resolve();
+  });
+});

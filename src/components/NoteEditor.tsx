@@ -5,6 +5,7 @@ import {
   templateContent,
 } from './noteEditorModel';
 import type { ChartNote, NoteEditorDraft } from './types';
+import type { NoteEditorDetails } from './noteEditorModel';
 
 type NoteCallback = (note: ChartNote) => ChartNote | void | Promise<ChartNote | void>;
 
@@ -39,6 +40,9 @@ export function NoteEditor({
     () => initialDraft?.createdAt ?? new Date().toISOString(),
   );
   const [noteId, setNoteId] = useState(initialDraft?.id ?? `draft-${editorId}`);
+  const [noteIsLocal, setNoteIsLocal] = useState(
+    () => initialDraft ? initialDraft.isLocal === true : true,
+  );
   const [template, setTemplate] = useState<ChartNote['template']>(
     initialDraft?.template ?? initialTemplate,
   );
@@ -49,9 +53,10 @@ export function NoteEditor({
   const [error, setError] = useState<string | null>(null);
   const [pendingAction, setPendingAction] = useState<'save' | 'sign' | null>(null);
 
-  function noteDetails() {
+  function noteDetails(): NoteEditorDetails {
     return {
       id: noteId,
+      isLocal: noteIsLocal,
       patientId,
       encounterId,
       template,
@@ -62,7 +67,7 @@ export function NoteEditor({
   }
 
   function draftDetails(overrides: Partial<NoteEditorDraft> = {}): NoteEditorDraft {
-    return { id: noteId, template, content, createdAt, ...overrides };
+    return { id: noteId, isLocal: noteIsLocal, template, content, createdAt, ...overrides };
   }
 
   async function handleSaveUnsigned() {
@@ -74,7 +79,8 @@ export function NoteEditor({
       const saved = await onSaveUnsigned(saveUnsignedNote(noteDetails()));
       if (saved) {
         setNoteId(saved.id);
-        onDraftChange?.(draftDetails({ id: saved.id }));
+        setNoteIsLocal(false);
+        onDraftChange?.(draftDetails({ id: saved.id, isLocal: false }));
       }
       setMessage('Saved as unsigned.');
     } catch (cause) {
@@ -97,7 +103,8 @@ export function NoteEditor({
       draftSequence.current += 1;
       const nextNoteId = `draft-${editorId}-${draftSequence.current}`;
       setNoteId(nextNoteId);
-      onDraftChange?.(draftDetails({ id: nextNoteId }));
+      setNoteIsLocal(true);
+      onDraftChange?.(draftDetails({ id: nextNoteId, isLocal: true }));
       setMessage(`Signed by ${author}.`);
     } catch (cause) {
       const detail = cause instanceof Error ? cause.message : 'The FHIR request failed.';
@@ -119,7 +126,9 @@ export function NoteEditor({
       <select
         id={`${editorId}-template`}
         value={template}
+        disabled={pendingAction !== null}
         onChange={(event) => {
+          if (pendingAction) return;
           const nextTemplate: ChartNote['template'] =
             event.target.value === 'DAP' ? 'DAP' : 'SOAP';
           setTemplate(nextTemplate);
@@ -137,7 +146,9 @@ export function NoteEditor({
         id={`${editorId}-content`}
         rows={16}
         value={content}
+        disabled={pendingAction !== null}
         onChange={(event) => {
+          if (pendingAction) return;
           const nextContent = event.target.value;
           setContent(nextContent);
           onDraftChange?.(draftDetails({ content: nextContent }));
